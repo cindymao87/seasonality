@@ -1,0 +1,43 @@
+name: Bellhaven daily read-only audit
+on:
+  schedule:
+    - cron: "15 12 * * *"
+  workflow_dispatch:
+concurrency:
+  group: bellhaven-daily-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore persistent review decisions
+        uses: actions/cache/restore@v4
+        with:
+          path: review_queue.sqlite3
+          key: bellhaven-review-${{ github.run_id }}
+          restore-keys: |
+            bellhaven-review-
+      - run: pip install -r requirements.txt
+      - name: Run read-only pipeline
+        env:
+          CRM_API_BASE: ${{ secrets.CRM_API_BASE }}
+          CRM_API_TOKEN: ${{ secrets.CRM_API_TOKEN }}
+          WEBSITE_BASE: https://analyst-assessment-production.up.railway.app
+          DATABASE_PATH: review_queue.sqlite3
+        run: python pipeline.py
+      - name: Save review decisions for next run
+        uses: actions/cache/save@v4
+        with:
+          path: review_queue.sqlite3
+          key: bellhaven-review-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bellhaven-audit-${{ github.run_number }}
+          path: |
+            communities.json
+            crm_accounts.json
+            review_queue.sqlite3
